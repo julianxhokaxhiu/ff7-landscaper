@@ -1,9 +1,11 @@
 import { atom, useAtom } from 'jotai'
 import { useCallback, useEffect } from 'react'
 import { invoke } from "@tauri-apps/api/core";
+import { GameLanguage } from '@/lib/ff7-data'
 
 interface AppState {
   dataPath: string | null
+  language: GameLanguage
   opened: boolean
   openedTime: number
   connected: boolean
@@ -21,6 +23,7 @@ interface AppState {
 
 const appStateAtom = atom<AppState>({
   dataPath: null,
+  language: 'en',
   opened: false,
   openedTime: 0,
   connected: false,
@@ -39,10 +42,11 @@ const appStateAtom = atom<AppState>({
 export function useAppState() {
   const [state, setState] = useAtom(appStateAtom)
 
-  const setDataPath = (path: string) => {
+  const setDataPath = (path: string, language: GameLanguage) => {
     setState(prev => ({
       ...prev,
       dataPath: path,
+      language,
       opened: true,
       openedTime: Date.now(),
       unsavedChanges: false

@@ -727,6 +727,7 @@ export function useScriptsState() {
     } catch (error) {
       console.error("Error saving scripts:", error)
       setMessage("Failed to save scripts: " + (error as Error).message, true)
+      throw error
     }
   }
 

@@ -6,7 +6,7 @@ import { useStatusBar } from "@/hooks/useStatusBar"
 import { useAppState } from "@/hooks/useAppState"
 import { useMessagesState } from "@/hooks/useMessagesState"
 import { open } from "@tauri-apps/plugin-dialog"
-import { validateFF7Directory } from "@/lib/ff7-data"
+import { GameLanguage, validateFF7Directory } from "@/lib/ff7-data"
 import { AlertDialog } from "@/components/ui/AlertDialog"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
@@ -25,16 +25,18 @@ import { Webview } from "@tauri-apps/api/webview"
 
 export function Navbar() {
   const { setMessage } = useStatusBar()
-  const { alert, showAlert, hideAlert, setDataPath, setLoading, unsavedChanges, currentTab, loading } = useAppState()
+  const { alert, showAlert, hideAlert, setDataPath, setLoading, unsavedChanges, currentTab, loading, markUnsavedChanges } = useAppState()
   const { saveMessages, loadMessages } = useMessagesState()
   const { saveMap, loadMap, mapType } = useMaps()
   const { saveScripts, loadScripts } = useScriptsState()
   const { saveLocations, loadLocations } = useLocationsState()
-  const { saveEncounters, loadEncounters, loadExeFile } = useEncountersState()
+  const { saveEncounters, loadEncounters, loadExeFile, saveExeFile } = useEncountersState()
   const { loadLgp, opened, openedTime } = useLgpState()
   const { resetTextureAtlas } = useTextureAtlas()
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
-  const [pendingDirectory, setPendingDirectory] = useState<string | null>(null)
+  const [pendingDirectory, setPendingDirectory] = useState<{ path: string; languages: GameLanguage[] } | null>(null)
+  const [languageDialogOpen, setLanguageDialogOpen] = useState(false)
+  const [dataReady, setDataReady] = useState(false)
 
   const helpWindowRef = useRef<Window | null>(null)
   const helpWebviewRef = useRef<Webview | null>(null)
@@ -46,6 +48,7 @@ export function Navbar() {
 
   const handleOpenDirectory = async () => {
     try {
+      if (loading) return
       clearFocus()
 
       const selected = await open({
@@ -57,15 +60,16 @@ export function Navbar() {
       if (selected) {
         const validation = await validateFF7Directory(selected as string)
         console.debug("[Navbar] Validating FF7 directory:", validation)
-        if (validation.valid) {
+        if (validation.valid === true) {
+          const selection = { path: selected as string, languages: validation.languages }
           if (unsavedChanges) {
-            setPendingDirectory(selected as string)
+            setPendingDirectory(selection)
             setConfirmDialogOpen(true)
           } else {
-            await proceedWithDirectory(selected as string)
+            await selectLanguage(selection)
           }
         } else {
-          showAlert("Invalid Directory", validation.error || "Unknown error occurred")
+          showAlert("Invalid Directory", validation.error)
         }
       }
     } catch (error) {
@@ -74,18 +78,36 @@ export function Navbar() {
     }
   }
 
-  const proceedWithDirectory = async (directory: string) => {
-    setDataPath(directory)
+  const selectLanguage = async (selection: { path: string; languages: GameLanguage[] }) => {
+    if (selection.languages.length === 1) {
+      await proceedWithDirectory(selection.path, selection.languages[0])
+    } else {
+      setPendingDirectory(selection)
+      setLanguageDialogOpen(true)
+    }
+  }
+
+  const proceedWithDirectory = async (directory: string, language: GameLanguage) => {
+    setDataReady(false)
+    setDataPath(directory, language)
     setLoading(true)
     resetTextureAtlas()
-    setMessage("Loading world_us.lgp...")
-    await loadLgp(directory)
+    setMessage(`Loading ${language === "en" ? "world_us.lgp" : "world_ja.lgp"}...`)
+    try {
+      await loadLgp(directory, language)
+    } catch (error) {
+      setLoading(false)
+      showAlert("Error", "Failed to load world archive: " + (error as Error).message)
+    }
   }
 
   const handleConfirmOpenDirectory = async () => {
     if (pendingDirectory) {
-      await proceedWithDirectory(pendingDirectory)
+      const selection = pendingDirectory
       setPendingDirectory(null)
+      setConfirmDialogOpen(false)
+      await selectLanguage(selection)
+      return
     }
     setConfirmDialogOpen(false)
   }
@@ -99,24 +121,31 @@ export function Navbar() {
     const loadData = async () => {
       if (!opened) return
 
-      setMessage("Loading messages...")
-      await loadMessages()
+      try {
+        setMessage("Loading messages...")
+        await loadMessages()
 
-      setMessage("Loading encounters...")
-      await loadEncounters()
-      await loadExeFile()
+        setMessage("Loading encounters...")
+        await loadEncounters()
+        await loadExeFile()
 
-      setMessage("Loading locations...")
-      await loadLocations()
+        setMessage("Loading locations...")
+        await loadLocations()
 
-      setMessage("Loading map...")
-      await loadMap(mapType)
+        setMessage("Loading map...")
+        await loadMap(mapType)
 
-      setMessage("Loading scripts...")
-      await loadScripts("WM0" as any)
+        setMessage("Loading scripts...")
+        const scripts = await loadScripts("WM0")
+        if (!scripts) throw new Error("Failed to load world scripts")
 
-      setMessage("Game data loaded successfully!")
-      setLoading(false)
+        setDataReady(true)
+        setMessage("Game data loaded successfully!")
+      } catch (error) {
+        showAlert("Error", "Failed to load game data: " + (error as Error).message)
+      } finally {
+        setLoading(false)
+      }
     }
 
     loadData()
@@ -247,14 +276,20 @@ export function Navbar() {
   // Centralized map loading on mapType changes (and initial)
   const handleSave = async () => {
     try {
+      if (!dataReady || loading) {
+        setMessage("Game data is not ready to save", true)
+        return
+      }
       clearFocus()
       await saveMessages()
       await saveMap()
       await saveScripts()
       await saveLocations()
       await saveEncounters()
+      await saveExeFile()
       setMessage("Game data saved successfully!")
     } catch (error) {
+      markUnsavedChanges()
       showAlert("Error", (error as Error).message)
     }
   }
@@ -293,7 +328,7 @@ export function Navbar() {
           <TooltipProvider delayDuration={100}>
             <Tooltip>
               <TooltipTrigger asChild>
-                <Button variant="ghost" size="sm" className="px-2" onClick={handleOpenDirectory}>
+                <Button variant="ghost" size="sm" className="px-2" onClick={handleOpenDirectory} disabled={loading}>
                   <FolderOpen className="h-4 w-4" />
                 </Button>
               </TooltipTrigger>
@@ -311,7 +346,7 @@ export function Navbar() {
                   size="sm"
                   className="px-2 disabled:opacity-50"
                   onClick={handleSave}
-                  disabled={!opened || loading}
+                  disabled={!opened || loading || !dataReady}
                 >
                   <Save className="h-4 w-4" />
                 </Button>
@@ -324,22 +359,22 @@ export function Navbar() {
         </div>
         <div className="w-px h-6 bg-zinc-800" />
         <TabsList className="bg-transparent border-0">
-          <TabsTrigger value="messages" disabled={!opened || loading}>
+          <TabsTrigger value="messages" disabled={!opened || loading || !dataReady}>
             Messages
           </TabsTrigger>
-          <TabsTrigger value="map" disabled={!opened || loading}>
+          <TabsTrigger value="map" disabled={!opened || loading || !dataReady}>
             Map
           </TabsTrigger>
-          <TabsTrigger value="textures" disabled={!opened || loading}>
+          <TabsTrigger value="textures" disabled={!opened || loading || !dataReady}>
             Textures
           </TabsTrigger>
-          <TabsTrigger value="locations" disabled={!opened || loading}>
+          <TabsTrigger value="locations" disabled={!opened || loading || !dataReady}>
             Locations
           </TabsTrigger>
-          <TabsTrigger value="encounters" disabled={!opened || loading}>
+          <TabsTrigger value="encounters" disabled={!opened || loading || !dataReady}>
             Encounters
           </TabsTrigger>
-          <TabsTrigger value="scripts" disabled={!opened || loading}>
+          <TabsTrigger value="scripts" disabled={!opened || loading || !dataReady}>
             Scripts
           </TabsTrigger>
         </TabsList>
@@ -380,6 +415,31 @@ export function Navbar() {
             <Button onClick={handleConfirmOpenDirectory}>
               Continue
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={languageDialogOpen} onOpenChange={(open) => {
+        setLanguageDialogOpen(open)
+        if (!open) setPendingDirectory(null)
+      }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Select Game Language</DialogTitle>
+            <DialogDescription>Choose which game files to open and edit.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            {(["en", "ja"] as const).map(language => (
+              <Button key={language} onClick={async () => {
+                if (!pendingDirectory) return
+                const directory = pendingDirectory.path
+                setLanguageDialogOpen(false)
+                setPendingDirectory(null)
+                await proceedWithDirectory(directory, language)
+              }}>
+                {language === "en" ? "English" : "Japanese"}
+              </Button>
+            ))}
           </DialogFooter>
         </DialogContent>
       </Dialog>

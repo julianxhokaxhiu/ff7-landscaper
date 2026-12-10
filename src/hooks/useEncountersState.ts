@@ -11,6 +11,8 @@ interface EncountersState {
   data: EncWData | null
   exeFile: FF7ExeFile | null
   exeData: FF7ExeData | null
+  exePath: string | null
+  exeDirty: boolean
   loaded: boolean
 }
 
@@ -19,6 +21,8 @@ const encountersStateAtom = atom<EncountersState>({
   data: null,
   exeFile: null,
   exeData: null,
+  exePath: null,
+  exeDirty: false,
   loaded: false,
 })
 
@@ -29,16 +33,17 @@ async function readEncW(getFile: (name: string) => Promise<Uint8Array | null>): 
     const buf = await getFile(name)
     if (buf) return buf
   }
-  throw new Error('enc_w.bin not found in world_us.lgp')
+  throw new Error('enc_w.bin not found in the world archive')
 }
 
 export function useEncountersState() {
   const [state, setState] = useAtom(encountersStateAtom)
   const { setMessage } = useStatusBar()
   const { getFile, setFile } = useLgpState()
-  const { dataPath, markUnsavedChanges, clearUnsavedChanges } = useAppState()
+  const { dataPath, language, markUnsavedChanges, clearUnsavedChanges, showAlert } = useAppState()
 
   const loadEncounters = async () => {
+    setState(prev => ({ ...prev, file: null, data: null, loaded: false }))
     try {
       console.debug('Loading encounters...')
       const data = await readEncW(getFile)
@@ -47,6 +52,7 @@ export function useEncountersState() {
     } catch (error) {
       console.error('[Encounters] Failed to load enc_w.bin', error)
       setMessage('Failed to load encounters: ' + (error as Error).message, true)
+      throw error
     }
   }
 
@@ -64,6 +70,7 @@ export function useEncountersState() {
     } catch (error) {
       console.error('[Encounters] Failed to save enc_w.bin', error)
       setMessage('Failed to save encounters: ' + (error as Error).message, true)
+      throw error
     }
   }
 
@@ -173,33 +180,33 @@ export function useEncountersState() {
   }
 
   const loadExeFile = async () => {
+    setState(prev => ({ ...prev, exeFile: null, exeData: null, exePath: null, exeDirty: false }))
     try {
       console.log('Loading FF7 executable...')
-      const path = `${dataPath}/ff7_en.exe`
+      const path = `${dataPath}/ff7_${language}.exe`
       const fileData = await readFile(path)
       const exeFile = new FF7ExeFile(fileData)
-      setState(prev => ({ ...prev, exeFile, exeData: exeFile.data }))
+      setState(prev => ({ ...prev, exeFile, exeData: exeFile.data, exePath: path, exeDirty: false }))
       setMessage('FF7 executable loaded successfully!')
     } catch (error) {
-      console.error('[EXE] Failed to load ff7_en.exe', error)
+      console.error('[EXE] Failed to load FF7 executable', error)
       setMessage('Failed to load FF7 executable: ' + (error as Error).message, true)
+      showAlert('Executable unavailable', 'Terrain region editing is disabled: ' + (error as Error).message)
     }
   }
 
   const saveExeFile = async () => {
     try {
-      if (!state.exeFile) {
-        setMessage('No FF7 executable loaded to save', true)
-        return
-      }
-      const path = `${dataPath}/ff7_en.exe`
+      if (!state.exeDirty) return
+      if (!state.exeFile || !state.exePath) throw new Error('No FF7 executable loaded to save')
       const data = state.exeFile.writeFile()
-      await writeFile(path, data)
+      await writeFile(state.exePath, data)
+      setState(prev => ({ ...prev, exeDirty: false }))
       console.debug('FF7 executable saved successfully!')
       clearUnsavedChanges()
     } catch (error) {
-      console.error('[EXE] Failed to save ff7_en.exe', error)
-      setMessage('Failed to save FF7 executable: ' + (error as Error).message, true)
+      console.error('[EXE] Failed to save FF7 executable', error)
+      throw error
     }
   }
 
@@ -220,7 +227,8 @@ export function useEncountersState() {
 
       return {
         ...prev,
-        exeData: newData
+        exeData: newData,
+        exeDirty: true
       }
     })
     markUnsavedChanges()
@@ -244,7 +252,8 @@ export function useEncountersState() {
 
       return {
         ...prev,
-        exeData: newData
+        exeData: newData,
+        exeDirty: true
       }
     })
     markUnsavedChanges()

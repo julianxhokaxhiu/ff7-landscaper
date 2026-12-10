@@ -11,6 +11,29 @@ All platforms can edit Final Fantasy VII PC game files.
 - **Windows:** Can also connect to the running game to sync messages and show live model positions.
 - **macOS and Linux:** File editing only; live-game integration is unavailable, including through Wine.
 
+## Editing game languages
+
+Landscaper supports English and Japanese game files:
+
+1. Click **Open FF7 game directory** and select the game folder containing
+   `data` (not the `data` folder itself).
+2. If both languages are available, choose **English** or **Japanese**. If
+   only one is available, Landscaper opens it automatically.
+3. Edit your data and click **Save**, or press Ctrl+S (Cmd+S on macOS). To edit
+   the other language, open the game directory again and select it.
+
+The selected language determines which files are used:
+
+| Language | World archive | Battle scenes | Terrain-region executable |
+| --- | --- | --- | --- |
+| English | `data/wm/world_us.lgp` | `data/lang-en/battle/scene.bin` | `ff7_en.exe` |
+| Japanese | `data/wm/world_ja.lgp` | `data/lang-ja/battle/scene.bin` | `ff7_ja.exe` |
+
+Messages are edited separately for each language; changes are not translated
+or copied between them. World map geometry files are shared by both languages.
+On Windows, live message sync requires a running game executable matching the
+selected language.
+
 ## Having issues? Want other features?
 
 You can file issues directly using the [Issues](https://github.com/maciej-trebacz/ff7-landscaper/issues) tab if you have a GitHub account. Otherwise, you can also join my Discord server: [https://discord.gg/YyecaMa7Wf](https://discord.gg/YyecaMa7Wf).

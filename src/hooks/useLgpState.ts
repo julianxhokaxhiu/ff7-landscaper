@@ -1,6 +1,7 @@
 import { atom, useAtom } from 'jotai'
 import { LGP } from '@/ff7/lgp'
 import { readFile, writeFile } from "@tauri-apps/plugin-fs"
+import { GameLanguage, worldArchivePath } from '@/lib/ff7-data'
 
 interface LgpState {
   lgp: LGP | null
@@ -19,10 +20,10 @@ const lgpStateAtom = atom<LgpState>({
 export function useLgpState() {
   const [state, setState] = useAtom(lgpStateAtom)
 
-  const loadLgp = async (gamePath: string) => {
+  const loadLgp = async (gamePath: string, language: GameLanguage) => {
     try {
       console.debug("[LGP] Loading LGP file from:", gamePath)
-      const path = `${gamePath}/data/wm/world_us.lgp`
+      const path = worldArchivePath(gamePath, language)
       const fileData = await readFile(path)
       const lgp = new LGP(fileData.buffer)
       setState({ lgp, path, data: fileData.buffer, openedTime: Date.now() })

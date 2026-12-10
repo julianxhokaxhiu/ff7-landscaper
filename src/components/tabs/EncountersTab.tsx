@@ -22,7 +22,7 @@ export function EncountersTab() {
   const [selectedView, setSelectedView] = useState<EncounterView>('regions')
   const [isTerrainDialogOpen, setIsTerrainDialogOpen] = useState(false)
   const { data, exeData, updateEncounterMeta, updateEncounterPair, updateYuffie, updateChocobo } = useEncountersState()
-  const { battleScenes } = useBattleData()
+  const { battleScenes, error: battleError } = useBattleData()
 
   // Reset selected set to 0 when region changes
   useEffect(() => {
@@ -44,6 +44,7 @@ export function EncountersTab() {
     <div className="flex w-full min-h-0">
       {/* Region List Sidebar */}
       <div className="w-[240px] border-r bg-background p-2 overflow-y-auto">
+        {battleError && <div className="text-xs text-destructive mb-2">Failed to load battle scenes: {battleError}</div>}
         <div className="flex items-center justify-between mb-2">
           <div className="text-xs font-medium text-muted-foreground">Regions ({ENCOUNTER_REGION_NAMES.length})</div>
           <Dialog open={isTerrainDialogOpen} onOpenChange={setIsTerrainDialogOpen}>
@@ -52,6 +53,7 @@ export function EncountersTab() {
                 variant="outline"
                 size="sm"
                 className="h-6 text-xs px-2"
+                disabled={!exeData}
               >
                 Edit Region Sets
               </Button>

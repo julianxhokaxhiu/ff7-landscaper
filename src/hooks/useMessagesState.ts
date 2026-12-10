@@ -9,11 +9,13 @@ import { useAppState } from './useAppState'
 
 interface MessagesState {
   messages: string[]
+  file: MesFile | null
   loaded: boolean
 }
 
 const messagesStateAtom = atom<MessagesState>({
   messages: [],
+  file: null,
   loaded: false
 })
 
@@ -21,7 +23,7 @@ export function useMessagesState() {
   const [state, setState] = useAtom(messagesStateAtom)
   const { setMessage } = useStatusBar()
   const { getFile, setFile } = useLgpState()
-  const { markUnsavedChanges, clearUnsavedChanges, liveGameSupported } = useAppState()
+  const { markUnsavedChanges, clearUnsavedChanges, liveGameSupported, language } = useAppState()
   const timeoutRef = React.useRef<number>()
 
   const debouncedSync = React.useMemo(
@@ -42,35 +44,38 @@ export function useMessagesState() {
         setMessage('')
       }, 2000)
     }, 500),
-    [liveGameSupported]
+    [liveGameSupported, language]
   )
 
   const loadMessages = async () => {
     try {
+      setState({ messages: [], file: null, loaded: false })
       console.debug("[Messages] Loading messages")
       const mesData = await getFile("mes")
       if (!mesData) {
-        console.error("Failed to read mes file")
-        return
+        throw new Error("Failed to read mes file")
       }
 
-      const mesFile = new MesFile(mesData)
+      const mesFile = new MesFile(mesData, language)
       setState(prev => ({
         ...prev,
+        file: mesFile,
         messages: mesFile.data.messages.map(msg => msg.text),
         loaded: true
       }))
     } catch (error) {
       console.error("Error loading messages:", error)
       setMessage("Failed to load messages: " + (error as Error).message, true)
+      throw error
     }
   }
 
   const saveMessages = async () => {
     try {
+      if (!state.loaded || !state.file) throw new Error('No messages loaded to save')
       setMessage('Saving messages...')
 
-      const mesFile = new MesFile()
+      const mesFile = state.file
       mesFile.setMessages(state.messages)
       const newData = mesFile.writeMessages()
       await setFile("mes", newData)
@@ -99,10 +104,10 @@ export function useMessagesState() {
   }
 
   const syncMessages = async (messages: string[]) => {
-    const mesFile = new MesFile()
+    const mesFile = new MesFile(undefined, language)
     mesFile.setMessages(messages)
     const data = mesFile.writeMessages()
-    await invoke("update_mes_data", { data })
+    await invoke("update_mes_data", { data, language })
   }
 
   const addMessage = (message: string = "") => {

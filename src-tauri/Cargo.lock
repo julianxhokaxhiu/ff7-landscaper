@@ -1040,6 +1040,7 @@ name = "ff7-landscaper"
 version = "1.2.0"
 dependencies = [
  "ff7-lib",
+ "flate2",
  "serde",
  "serde_json",
  "tauri",

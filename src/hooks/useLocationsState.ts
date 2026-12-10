@@ -36,6 +36,7 @@ export function useLocationsState() {
   const { markUnsavedChanges, clearUnsavedChanges } = useAppState()
 
   const loadLocations = async () => {
+    setState({ entries: [], file: null, loaded: false })
     try {
       console.log('Loading locations...')
       const data = await getFile('field.tbl')
@@ -47,6 +48,7 @@ export function useLocationsState() {
     } catch (error) {
       console.error('[Locations] Failed to load field.tbl', error)
       setMessage('Failed to load locations: ' + (error as Error).message, true)
+      throw error
     }
   }
 
@@ -109,6 +111,7 @@ export function useLocationsState() {
     } catch (error) {
       console.error('[Locations] Failed to save field.tbl', error)
       setMessage('Failed to save locations: ' + (error as Error).message, true)
+      throw error
     }
   }
 

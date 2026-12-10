@@ -510,7 +510,7 @@ export const HELP_TABS: HelpTabDefinition[] = [
         ],
         items: [
           { label: "Region limitation", detail: "Only the first 16 regions have unique encounter data. Regions 16 and beyond use the encounter tables from region 15." },
-          { label: "Terrain mapping", detail: "Use the \"Edit Region Sets\" button to configure which terrain types map to each encounter set for a region. This data is saved in the ff7_en.exe file." },
+          { label: "Terrain mapping", detail: "Use the \"Edit Region Sets\" button to configure which terrain types map to each encounter set for a region. This data is saved in the selected language's executable." },
           { label: "Encounter types", detail: "Each set includes normal encounters, back attacks, side attacks, pincer attacks, and Chocobo encounters with individual rates." },
         ],
       },

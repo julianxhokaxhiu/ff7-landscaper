@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useEncountersState } from '@/hooks/useEncountersState'
 import { TRIANGLE_TYPES, REGION_NAMES } from '@/lib/map-data'
+import { useAppState } from '@/hooks/useAppState'
 
 interface TerrainRegionsDialogProps {
   onClose: () => void
@@ -9,6 +10,7 @@ interface TerrainRegionsDialogProps {
 
 export function TerrainRegionsDialog({ onClose }: TerrainRegionsDialogProps) {
   const { exeData, updateTerrainRegion } = useEncountersState()
+  const { language } = useAppState()
 
   const handleTerrainChange = (regionIndex: number, terrainIndex: number, newValue: number) => {
     updateTerrainRegion(regionIndex, terrainIndex, newValue)
@@ -26,7 +28,7 @@ export function TerrainRegionsDialog({ onClose }: TerrainRegionsDialogProps) {
     <div className="space-y-3">
       <div className="flex items-center justify-between">
         <div className="text-xs text-muted-foreground">
-          Edit terrain types for each region. Changes are saved to ff7_en.exe.
+          Edit terrain types for each region. Changes are saved to ff7_{language}.exe.
         </div>
         <Button
           onClick={onClose}
@@ -50,7 +52,7 @@ export function TerrainRegionsDialog({ onClose }: TerrainRegionsDialogProps) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {exeData.terrainRegions.map((region, regionIndex) => (
+            {exeData?.terrainRegions.map((region, regionIndex) => (
               <TableRow key={regionIndex} className="h-8">
                 <TableCell className="px-2 py-1 font-medium">
                   {REGION_NAMES[regionIndex] || `Region ${regionIndex}`}

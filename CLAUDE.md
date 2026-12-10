@@ -55,6 +55,11 @@ The app works directly with FF7 binary files using TypeScript parsers in `src/ff
 
 Worldscript immediate constants are unsigned 16-bit values. Emit negative numeric literals as a positive magnitude followed by `NEG`, not as two's-complement immediates.
 
+English and Japanese installations select `world_us.lgp` or `world_ja.lgp`, the
+matching `data/lang-*/battle/scene.bin`, and `ff7_*.exe`. Japanese messages use
+the FF7 Japanese character banks; live message sync requires a matching running
+executable.
+
 ## UI Guidelines
 
 - Dark theme with "slate" base color scheme

@@ -1,5 +1,7 @@
 import {Parser} from 'binary-parser';
 import { decodeText, encodeText } from './fftext';
+import { decodeJapaneseTextRecord, encodeJapaneseText } from './japanese-text';
+import { GameLanguage } from '@/lib/ff7-data';
 
 const text = new Parser().string('', {greedy: true});
 
@@ -38,10 +40,25 @@ interface Messages {
 
 export class MesFile {
     data: Messages;
+    private originalJapaneseMessages: { text: string; bytes: Uint8Array }[] = [];
 
-    constructor(data?: Uint8Array) {
+    constructor(data?: Uint8Array, private language: GameLanguage = 'en') {
         if (data) {
-            this.data = mesParser.parse(data);
+            if (language === 'ja') {
+                const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+                const numMessages = view.getUint16(0, true);
+                if (2 + numMessages * 2 > data.length) throw new Error('Invalid message offset table');
+                const messages = Array.from({ length: numMessages }, (_, index) => {
+                    const offset = view.getUint16(2 + index * 2, true);
+                    if (offset >= data.length) throw new Error(`Invalid message offset ${offset}`);
+                    const decoded = decodeJapaneseTextRecord(data.subarray(offset));
+                    this.originalJapaneseMessages.push({ text: decoded.text, bytes: data.slice(offset, offset + decoded.length) });
+                    return { offset, text: decoded.text };
+                });
+                this.data = { numMessages, messages };
+            } else {
+                this.data = mesParser.parse(data);
+            }
         } else {
             this.data = {
                 numMessages: 0,
@@ -60,14 +77,22 @@ export class MesFile {
 
     setMessages(messages: string[]) {
         let pos = 2 + messages.length * 2;
-        this.data.messages = messages.map((text) => {
+        this.data.messages = messages.map((text, index) => {
             const offset = pos;
-            pos += text.length + 1;
+            pos += this.messageBytes(text, index).length;
             return {
                 offset,
                 text
             }
         });
+    }
+
+    private messageBytes(text: string, index: number): Uint8Array {
+        const original = this.originalJapaneseMessages[index];
+        if (this.language === 'ja') {
+            return original?.text === text ? original.bytes : encodeJapaneseText(text);
+        }
+        return encodeText(text);
     }
 
     writeMessages(): Uint8Array {
@@ -82,8 +107,8 @@ export class MesFile {
 
         let offset = 2 + numMessages * 2;
 
-        for (const message of this.data.messages) {
-            const text = encodeText(message.text);
+        for (const [index, message] of this.data.messages.entries()) {
+            const text = this.messageBytes(message.text, index);
 
             view.setUint16(pos, offset, true);
             pos += 2;

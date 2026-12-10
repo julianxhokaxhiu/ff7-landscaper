@@ -10,7 +10,7 @@ use ff7_lib::utils::process;
 pub fn main() {
     #[cfg(windows)]
     {
-        let process_names = vec!["ff7.exe".to_string(), "ff7_en.exe".to_string()];
+        let process_names = vec!["ff7.exe".to_string(), "ff7_en.exe".to_string(), "ff7_ja.exe".to_string()];
         process::initialize(process_names);
         println!("FF7 scanner started");
     }
